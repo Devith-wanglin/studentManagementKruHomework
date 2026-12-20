@@ -1,0 +1,11 @@
+/* Small extra styles. Bootstrap does most of the work. */
+
+/* A little space between the two action buttons. */
+.actions .btn + .btn {
+  margin-left: 6px;
+}
+
+/* Keep the table header text from wrapping on small screens. */
+table th {
+  white-space: nowrap;
+}
