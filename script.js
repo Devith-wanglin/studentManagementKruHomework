@@ -1,279 +1,106 @@
-// ============================================================
-// Student Management - simple JavaScript
-// Data is kept in localStorage so it stays after a page refresh.
-// ============================================================
-
-// ---------- 1. Data ----------
-
-var STORAGE_KEY = "students";
-
-// The two sample students from the example UI.
-var defaultStudents = [
+const KEY = "students";
+const defaults = [
   { id: "1", name: "sok", age: 20, gender: "Male" },
   { id: "2", name: "maly", age: 25, gender: "Female" }
 ];
-
-var students = loadStudents();
-
-// null  = the form is adding a new student
-// value = the id of the student the form is editing
-var editingId = null;
-
-// ---------- 2. Get the HTML elements ----------
-
-var form = document.getElementById("studentForm");
-var idInput = document.getElementById("studentId");
-var nameInput = document.getElementById("studentName");
-var ageInput = document.getElementById("studentAge");
-var genderSelect = document.getElementById("studentGender");
-var submitButton = document.getElementById("submitButton");
-var cancelButton = document.getElementById("cancelButton");
-var tableBody = document.getElementById("studentTableBody");
-
-// ---------- 3. Save and load (localStorage) ----------
+const $ = (id) => document.getElementById(id);
+const form = $("studentForm"), idInput = $("studentId"), nameInput = $("studentName"),
+  ageInput = $("studentAge"), genderSelect = $("studentGender"),
+  submitButton = $("submitButton"), cancelButton = $("cancelButton"), tableBody = $("studentTableBody");
+const inputs = [idInput, nameInput, ageInput, genderSelect];
+let editingId = null;
+let students = loadStudents();
 
 function loadStudents() {
-  var savedText = localStorage.getItem(STORAGE_KEY);
-
-  // Nothing saved yet -> use the sample students.
-  if (savedText === null) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultStudents));
-    return defaultStudents;
+  const saved = localStorage.getItem(KEY);
+  if (saved === null) {
+    localStorage.setItem(KEY, JSON.stringify(defaults));
+    return defaults;
   }
-
-  // If the saved text is broken, fall back to the sample students.
-  try {
-    return JSON.parse(savedText);
-  } catch (error) {
-    return defaultStudents;
-  }
+  try { return JSON.parse(saved); } catch { return defaults; }
 }
 
-function saveStudents() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
-}
-
-// ---------- 4. Show the students in the table ----------
+const saveStudents = () => localStorage.setItem(KEY, JSON.stringify(students));
 
 function renderTable() {
-  tableBody.innerHTML = ""; // remove the old rows
-
-  if (students.length === 0) {
-    var emptyRow = document.createElement("tr");
-    var emptyCell = document.createElement("td");
-    emptyCell.colSpan = 5;
-    emptyCell.className = "text-center text-muted";
-    emptyCell.textContent = "No students yet.";
-    emptyRow.appendChild(emptyCell);
-    tableBody.appendChild(emptyRow);
-    return;
-  }
-
-  students.forEach(function (student) {
-    var row = document.createElement("tr");
-
-    addCell(row, student.id);
-    addCell(row, student.name);
-    addCell(row, student.age);
-    addCell(row, student.gender);
-
-    // Last cell: the Edit and Delete buttons.
-    var actionCell = document.createElement("td");
-    actionCell.className = "actions";
-    actionCell.appendChild(createActionButton("bi-pencil-square", "Edit", student.id));
-    actionCell.appendChild(createActionButton("bi-trash", "Delete", student.id));
-    row.appendChild(actionCell);
-
-    tableBody.appendChild(row);
+  tableBody.innerHTML = students.length ? "" :
+    '<tr><td colspan="5" class="text-center text-muted">No students yet.</td></tr>';
+  students.forEach((s) => {
+    const row = tableBody.insertRow();
+    [s.id, s.name, s.age, s.gender].forEach((text) => (row.insertCell().textContent = text));
+    const cell = row.insertCell();
+    cell.className = "actions";
+    cell.append(button("bi-pencil-square", "Edit", () => startEdit(s.id)),
+      button("bi-trash", "Delete", () => deleteStudent(s.id)));
   });
 }
 
-// Adds one <td> with text to a row.
-function addCell(row, text) {
-  var cell = document.createElement("td");
-  cell.textContent = text;
-  row.appendChild(cell);
+function button(icon, label, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn btn-success btn-sm";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.innerHTML = `<i class="bi ${icon}"></i>`;
+  b.addEventListener("click", onClick);
+  return b;
 }
 
-// Creates a small green icon button.
-function createActionButton(iconName, label, studentId) {
-  var button = document.createElement("button");
-  button.type = "button";
-  button.className = "btn btn-success btn-sm";
-  button.title = label;
-  button.setAttribute("aria-label", label);
-  button.innerHTML = '<i class="bi ' + iconName + '"></i>';
-
-  if (label === "Edit") {
-    button.addEventListener("click", function () {
-      startEdit(studentId);
-    });
-  } else {
-    button.addEventListener("click", function () {
-      deleteStudent(studentId);
-    });
-  }
-
-  return button;
-}
-
-// ---------- 5. Check the form (validation) ----------
-
-function showError(input, message) {
-  input.classList.add("is-invalid");
+function setError(input, message = "") {
+  input.classList.toggle("is-invalid", message !== "");
   input.nextElementSibling.textContent = message;
 }
 
-function clearError(input) {
-  input.classList.remove("is-invalid");
-  input.nextElementSibling.textContent = "";
-}
-
-function isDuplicateId(id) {
-  return students.some(function (student) {
-    return student.id === id;
-  });
-}
-
 function validateForm() {
-  clearError(idInput);
-  clearError(nameInput);
-  clearError(ageInput);
-  clearError(genderSelect);
-
-  var isValid = true;
-
-  // Student ID: required and must be unique.
-  if (idInput.value.trim() === "") {
-    showError(idInput, "Student ID is required.");
-    isValid = false;
-  } else if (editingId === null && isDuplicateId(idInput.value.trim())) {
-    showError(idInput, "This Student ID already exists.");
-    isValid = false;
-  }
-
-  // Student Name: required.
-  if (nameInput.value.trim() === "") {
-    showError(nameInput, "Student Name is required.");
-    isValid = false;
-  }
-
-  // Age: required and must be a number.
-  var ageText = ageInput.value.trim();
-  if (ageText === "" || isNaN(ageText)) {
-    showError(ageInput, "Age must be a valid number.");
-    isValid = false;
-  }
-
-  // Gender: must be Male or Female.
-  var gender = genderSelect.value;
-  if (gender !== "Male" && gender !== "Female") {
-    showError(genderSelect, "Please select a gender.");
-    isValid = false;
-  }
-
-  return isValid;
+  inputs.forEach((input) => setError(input));
+  const id = idInput.value.trim(), age = ageInput.value.trim();
+  const errors = [
+    [idInput, !id ? "Student ID is required." :
+      editingId === null && students.some((s) => s.id === id) ? "This Student ID already exists." : ""],
+    [nameInput, nameInput.value.trim() ? "" : "Student Name is required."],
+    [ageInput, age === "" || isNaN(age) ? "Age must be a valid number." : ""],
+    [genderSelect, ["Male", "Female"].includes(genderSelect.value) ? "" : "Please select a gender."]
+  ].filter(([, message]) => message);
+  errors.forEach(([input, message]) => setError(input, message));
+  return errors.length === 0;
 }
 
-// ---------- 6. Add, update and delete ----------
-
-function addStudent() {
-  var newStudent = {
-    id: idInput.value.trim(),
-    name: nameInput.value.trim(),
-    age: Number(ageInput.value.trim()),
-    gender: genderSelect.value
-  };
-
-  students.push(newStudent);
-}
-
-function updateStudent() {
-  students.forEach(function (student) {
-    if (student.id === editingId) {
-      student.name = nameInput.value.trim();
-      student.age = Number(ageInput.value.trim());
-      student.gender = genderSelect.value;
-    }
-  });
-}
-
-// Puts the student's data into the form so it can be edited.
-function startEdit(studentId) {
-  var student = students.find(function (item) {
-    return item.id === studentId;
-  });
-
-  idInput.value = student.id;
-  nameInput.value = student.name;
-  ageInput.value = student.age;
-  genderSelect.value = student.gender;
-
-  editingId = studentId;
-  idInput.disabled = true; // the ID is the key, so it cannot be changed
+function startEdit(id) {
+  const s = students.find((item) => item.id === id);
+  [idInput.value, nameInput.value, ageInput.value, genderSelect.value] = [s.id, s.name, s.age, s.gender];
+  editingId = id;
+  idInput.disabled = true;
   submitButton.textContent = "Update Student";
   cancelButton.classList.remove("d-none");
-
   nameInput.focus();
 }
 
-function deleteStudent(studentId) {
-  var confirmed = confirm("Delete student with ID " + studentId + "?");
-  if (confirmed === false) {
-    return;
-  }
-
-  students = students.filter(function (student) {
-    return student.id !== studentId;
-  });
-
-  // If we were editing this student, leave edit mode.
-  if (editingId === studentId) {
-    resetForm();
-  }
-
+function deleteStudent(id) {
+  if (!confirm("Delete student with ID " + id + "?")) return;
+  students = students.filter((s) => s.id !== id);
+  if (editingId === id) resetForm();
   saveStudents();
   renderTable();
 }
 
-// Clears the form and returns to "Add Student" mode.
 function resetForm() {
   form.reset();
-  clearError(idInput);
-  clearError(nameInput);
-  clearError(ageInput);
-  clearError(genderSelect);
-
+  inputs.forEach((input) => setError(input));
   editingId = null;
   idInput.disabled = false;
   submitButton.textContent = "Add Student";
   cancelButton.classList.add("d-none");
 }
 
-// ---------- 7. Events ----------
-
-form.addEventListener("submit", function (event) {
-  event.preventDefault(); // do not reload the page
-
-  if (validateForm() === false) {
-    return;
-  }
-
-  if (editingId === null) {
-    addStudent();
-  } else {
-    updateStudent();
-  }
-
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!validateForm()) return;
+  const data = { name: nameInput.value.trim(), age: Number(ageInput.value.trim()), gender: genderSelect.value };
+  if (editingId === null) students.push({ id: idInput.value.trim(), ...data });
+  else Object.assign(students.find((s) => s.id === editingId), data);
   saveStudents();
   renderTable();
   resetForm();
 });
-
-cancelButton.addEventListener("click", function () {
-  resetForm();
-});
-
-// ---------- 8. Start ----------
-
+cancelButton.addEventListener("click", resetForm);
 renderTable();
